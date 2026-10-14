@@ -1,0 +1,11 @@
+venv/
+venv312/
+__pycache__/
+*.pyc
+.env
+set_env.ps1
+tickets.db
+output.txt
+train_output.txt
+eval_output*.txt
+eval_results.csv

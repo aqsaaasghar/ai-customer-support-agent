@@ -1,0 +1,47 @@
+text,category
+Where is my package right now,general
+Can you tell me the tracking status of my parcel,general
+I want to know where my order is,general
+How can I follow my shipment,general
+Is there a tracking number for my purchase,general
+When will my package arrive,general
+How many days does shipping usually take,general
+What is the estimated delivery time for my order,general
+How soon can I expect my parcel,general
+Do you offer express delivery,general
+Can you deliver to another city,general
+Which shipping methods are available,general
+How do I place an order on your website,general
+I want to change the items in my order,general
+Can I modify my order after placing it,general
+How can I add another item to my order,general
+Do you deliver on weekends,general
+What are your delivery charges,general
+How do I contact your customer service team,general
+Can I change my delivery address after ordering,general
+How do I update the address where my parcel should be sent,general
+How long until my order gets delivered,general
+Where can I see my order status,general
+Is it possible to track my order online,general
+What time do deliveries usually arrive,general
+Can I choose a delivery date,general
+How do I check if my order has shipped,general
+Can I speak with a real person from your team,general
+I would like to place an order over the phone,general
+Do you ship internationally,general
+Will I be charged if I cancel my order,billing
+What is the cancellation fee for my subscription,billing
+Is there a charge for cancelling after shipping,billing
+How much do I pay if I cancel my purchase,billing
+Do you charge a penalty for cancelling,billing
+Are there any fees for cancelling an order,billing
+Tell me about the cancellation charges,billing
+Is cancelling my order free,billing
+I would like to cancel my order please,refund
+How do I cancel a purchase I made yesterday,refund
+Please cancel the order I just placed,refund
+I changed my mind and want to cancel,refund
+What is the process to cancel my order,refund
+Can I cancel my order before it ships,refund
+I need to cancel an order I made by mistake,refund
+Help me cancel my recent order,refund

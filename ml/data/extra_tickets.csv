@@ -1,0 +1,91 @@
+text,category
+I was charged twice for the same order,billing
+Why did I get billed two times this month,billing
+There is an unknown charge on my credit card statement,billing
+My card was charged but I never placed this order,billing
+I see a duplicate payment on my bank account,billing
+You charged me more than the price shown at checkout,billing
+My invoice amount is wrong please correct it,billing
+I was billed after I cancelled my subscription,billing
+The payment went through but my order shows unpaid,billing
+Can you explain this extra fee on my bill,billing
+I got an unexpected charge of fifty dollars,billing
+My payment failed but money was deducted from my account,billing
+I need a copy of my invoice for last month,billing
+The tax amount on my invoice looks incorrect,billing
+Why was I charged a late fee when I paid on time,billing
+My credit card keeps getting declined on your site,billing
+I want to change the card used for my monthly payments,billing
+The discount code was not applied to my bill,billing
+I was overcharged for shipping on my last order,billing
+Please send me the receipt for my payment,billing
+There are two identical transactions from your company on my statement,billing
+My bill is higher than what I agreed to pay,billing
+Payment was deducted twice via PayPal,billing
+I do not recognize this billing charge,billing
+Can I pay using bank transfer instead of card,billing
+The amount on my invoice does not match my order total,billing
+I keep getting charged even though I closed my account,billing
+My payment is stuck in pending for three days,billing
+How do I update my billing address on the invoice,billing
+I was charged in the wrong currency,billing
+This is unacceptable and I am very disappointed with your service,complaint
+Your service has been terrible and I am tired of the delays,complaint
+I am extremely angry about how I was treated by your staff,complaint
+Worst customer experience I have ever had,complaint
+I have contacted you three times and nobody has helped me,complaint
+Your support team is rude and useless,complaint
+I am furious that my problem is still not solved,complaint
+This company does not care about its customers,complaint
+I want to file a formal complaint about your service,complaint
+I am frustrated with the poor quality of your products,complaint
+Nobody replies to my emails and this is ridiculous,complaint
+I am very unhappy with how my issue was handled,complaint
+Your staff was unprofessional and dismissive on the phone,complaint
+I waited two weeks and got no response at all,complaint
+I will never buy from you again after this experience,complaint
+This is the third time you have made the same mistake,complaint
+I am disgusted by the lack of communication from your company,complaint
+The quality of service has gone down badly,complaint
+I am so upset because you promised a fix and nothing happened,complaint
+Shame on you for ignoring my requests,complaint
+I demand to speak to a manager about this terrible experience,complaint
+Your company has wasted my time and money,complaint
+I am not satisfied at all with the way you handle customers,complaint
+Horrible service and I regret ordering from you,complaint
+I am writing to express my deep dissatisfaction,complaint
+You have let me down badly and I expect an explanation,complaint
+Why is your customer service so slow and unhelpful,complaint
+Very poor experience and I will leave a bad review,complaint
+I feel completely ignored by your support team,complaint
+This level of service is simply not acceptable,complaint
+The app keeps crashing when I open it,technical
+I get an error message when I try to sign up,technical
+The website shows a blank page after I log in,technical
+I cannot log in even with the correct password,technical
+The password reset link is not working,technical
+My account is locked after too many login attempts,technical
+The page keeps loading forever and never opens,technical
+I get error 500 when I submit the form,technical
+The mobile app freezes on the home screen,technical
+I did not receive the verification code on my phone,technical
+Two factor authentication is not working for me,technical
+The login button does nothing when I click it,technical
+I am unable to upload a file and it fails every time,technical
+The app logs me out again and again,technical
+My account shows an error and I cannot access my dashboard,technical
+The website is not loading on my browser,technical
+I cannot register because the sign up page gives an error,technical
+Notifications from the app have stopped working,technical
+The checkout page crashes when I click pay,technical
+I keep getting a timeout error on the website,technical
+The app does not work after the latest update,technical
+My email verification link says it has expired,technical
+I cannot change my password because the page throws an error,technical
+The search function on your site is broken,technical
+Your app is not opening on my iPhone,technical
+I see a white screen when I try to access my account,technical
+The website says server not found,technical
+The video on the help page will not play,technical
+Captcha keeps failing when I try to log in,technical
+The app crashes every time I try to sign up,technical
