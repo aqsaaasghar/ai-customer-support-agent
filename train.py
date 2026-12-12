@@ -51,49 +51,63 @@ df = df[["text", "category"]]
 print("Bitext (cleaned):")
 print(df["category"].value_counts(), "\n")
 
-# ---------- 4. Split ----------
+# ---------- 4. Split Bitext ----------
 X_train, X_test, y_train, y_test = train_test_split(
     df["text"], df["category"], test_size=0.2, stratify=df["category"], random_state=42
 )
 
-# ---------- 5. Extra realistic tickets----------
+# ---------- 5. Extra realistic tickets (apne likhe hue) ----------
 extra = pd.concat([pd.read_csv("ml/data/extra_tickets.csv"),
-                   pd.read_csv("ml/data/extra_tickets2.csv")], ignore_index=True)
+                   pd.read_csv("ml/data/extra_tickets2.csv"),
+                   pd.read_csv("ml/data/extra_tickets3.csv")], ignore_index=True)
 extra["text"] = extra["text"].apply(clean_text)
-extra_rep = pd.concat([extra] * 8, ignore_index=True)
+extra = extra[extra["text"].str.len() > 2].drop_duplicates(subset=["text"])
+
+# Extra ka 25% hissa test ke liye alag (taake real-style accuracy sach ho)
+extra_train, extra_test = train_test_split(
+    extra, test_size=0.25, stratify=extra["category"], random_state=42
+)
+extra_rep = pd.concat([extra_train] * 8, ignore_index=True)
 X_train = pd.concat([X_train, extra_rep["text"]], ignore_index=True)
 y_train = pd.concat([y_train, extra_rep["category"]], ignore_index=True)
-print("Train size (extra ke sath):", len(X_train), "\n")
+print("Train size (extra ke sath):", len(X_train))
+print("Real-style test size (extra):", len(extra_test), "\n")
 
-# Clean data save 
+# Clean data save
 pd.concat([df, extra], ignore_index=True).to_csv("ml/data/tickets_clean.csv", index=False)
 
-# ---------- 6. train + compare ----------
+# ---------- 6. Train + compare ----------
 models = {
     "LogisticRegression": LogisticRegression(max_iter=1000, class_weight="balanced"),
     "NaiveBayes": MultinomialNB(),
 }
-best_name, best_pipe, best_acc = None, None, 0
+labels = sorted(df["category"].unique())
+best_name, best_pipe, best_score = None, None, -1
 for name, clf in models.items():
     pipe = Pipeline([("tfidf", TfidfVectorizer(ngram_range=(1, 2), min_df=2)), ("clf", clf)])
     pipe.fit(X_train, y_train)
-    pred = pipe.predict(X_test)
-    acc = accuracy_score(y_test, pred)
-    print(f"=== {name}: accuracy = {acc:.4f}")
-    print(classification_report(y_test, pred))
-    if acc > best_acc:
-        best_name, best_pipe, best_acc = name, pipe, acc
 
-# ---------- 7. Confusion matrix ----------
-labels = sorted(df["category"].unique())
+    acc_bitext = accuracy_score(y_test, pipe.predict(X_test))
+    acc_real = accuracy_score(extra_test["category"], pipe.predict(extra_test["text"]))
+    print(f"=== {name}")
+    print(f"    Bitext test accuracy     : {acc_bitext:.4f}")
+    print(f"    Real-style test accuracy : {acc_real:.4f}")
+    print(classification_report(extra_test["category"], pipe.predict(extra_test["text"]), zero_division=0))
+
+    score = (acc_bitext + acc_real) / 2   # dono ka average
+    if score > best_score:
+        best_name, best_pipe, best_score = name, pipe, score
+
+# ---------- 7. Confusion matrix (real-style test par) ----------
 print("Best model:", best_name)
 print("Labels:", labels)
-print(confusion_matrix(y_test, best_pipe.predict(X_test), labels=labels))
+print("Confusion matrix (real-style test, rows=actual, cols=predicted):")
+print(confusion_matrix(extra_test["category"], best_pipe.predict(extra_test["text"]), labels=labels))
 
 # ---------- 8. Save ----------
 joblib.dump(best_pipe, "ml/ticket_classifier.pkl")
 
-# ---------- 9. Real-style test ----------
+# ---------- 9. Smoke test (confidence ke sath) ----------
 samples = [
     ("Why is there a double payment on my statement", "billing"),
     ("I'm really angry, nobody is helping me with anything", "complaint"),
@@ -103,12 +117,17 @@ samples = [
     ("My card got charged but the order was cancelled", "billing"),
     ("Your service is awful and I am done with this company", "complaint"),
     ("The app is not working after the update", "technical"),
+    ("I have an issue with login, can you help?", "technical"),
+    ("I am having trouble logging into my account", "technical"),
+    ("mera refund abhi tak nahi aya", "refund"),
 ]
-preds = best_pipe.predict([clean_text(s) for s, _ in samples])
+cleaned = [clean_text(s) for s, _ in samples]
+preds = best_pipe.predict(cleaned)
+probs = best_pipe.predict_proba(cleaned)
 correct = 0
-print("\nReal-style test:")
-for (s, true), p in zip(samples, preds):
+print("\nSmoke test:")
+for (s, true), p, pr in zip(samples, preds, probs):
     ok = "OK " if p == true else "BAD"
     correct += p == true
-    print(f"{ok} predicted={p:10} expected={true:10} <- {s}")
-print(f"Real-style accuracy: {correct}/{len(samples)}")
+    print(f"{ok} predicted={p:10} conf={pr.max():.2f} expected={true:10} <- {s}")
+print(f"Smoke accuracy: {correct}/{len(samples)}")
