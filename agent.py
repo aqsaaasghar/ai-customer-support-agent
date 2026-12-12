@@ -1,3 +1,6 @@
+from dotenv import load_dotenv
+load_dotenv()
+
 import os
 import re
 import time
@@ -15,6 +18,8 @@ MODELS = [MODEL] + [m for m in FALLBACK_MODELS if m != MODEL]
 CONF_THRESHOLD = 0.60
 RISK_WORDS = ["lawyer", "legal", "sue", "court", "fraud", "scam", "police",
               "chargeback", "stolen", "hacked", "unauthorized", "unauthorised"]
+# \b = poora lafz match hoga, is liye "issue" ke andar "sue" match nahi hoga
+RISK_PATTERN = re.compile(r"\b(" + "|".join(RISK_WORDS) + r")\b", re.IGNORECASE)
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
@@ -25,7 +30,9 @@ SYSTEM = """You are a customer support agent. For each ticket:
 3. Never output placeholders like {{Order Number}} or [name]. Rewrite generically instead.
 4. If the knowledge base does NOT cover the issue, or the case is sensitive (money disputes, legal threats,
    account security breach, angry customer), call escalate_ticket_tool with a short reason and do not write a reply.
-Reply only with the final customer-facing message."""
+5. End your reply with one tag on its own last line: [[RESOLVED]] if the reply fully answers the
+   customer's question, or [[NEEDS_INFO]] if you had to ask the customer for more details.
+Reply only with the final customer-facing message followed by that tag."""
 
 
 # ---------- Placeholder helpers ----------
@@ -45,27 +52,40 @@ def strip_placeholders(t):
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
+def split_status_tag(reply):
+    """Reply se [[RESOLVED]] / [[NEEDS_INFO]] tag alag karta hai.
+    Returns: (saaf reply, status)"""
+    m = re.search(r"\[\[(RESOLVED|NEEDS_INFO)\]\]", reply, re.IGNORECASE)
+    if m:
+        status = "resolved" if m.group(1).upper() == "RESOLVED" else "awaiting_customer"
+        reply = re.sub(r"\[\[.*?\]\]", "", reply).strip()
+    else:
+        # Model tag lagana bhool jaye to sawal ke nishan se andaza
+        status = "awaiting_customer" if "?" in reply else "resolved"
+    return reply, status
+
+
 # ---------- Main function ----------
 def process_ticket(ticket_id, text):
-    """Returns: {ticket_id, category, confidence, action, reply, reason}
-    action: "auto_reply" ya "escalated"."""
+    """Returns: {ticket_id, category, confidence, action, reply, reason, status}
+    action: "auto_reply" ya "escalated"
+    status: "resolved", "awaiting_customer" ya "escalated"."""
     cls = classify_ticket(text)
     category, conf = cls["category"], cls["confidence"]
     result = {"ticket_id": ticket_id, "category": category, "confidence": conf,
-              "action": None, "reply": None, "reason": None}
+              "action": None, "reply": None, "reason": None, "status": None}
 
     # ---- Rule-based safety checks ----
     reason = None
-    lowered = text.lower()
     if category == "complaint":
         reason = "Complaint: needs human handling"
     elif conf < CONF_THRESHOLD:
         reason = f"Low classifier confidence ({conf})"
-    elif any(w in lowered for w in RISK_WORDS):
+    elif RISK_PATTERN.search(text):
         reason = "Sensitive keyword detected (legal/fraud/security)"
     if reason:
         escalate_ticket(ticket_id, reason)
-        result.update(action="escalated", reason=reason)
+        result.update(action="escalated", reason=reason, status="escalated")
         return result
 
     # ---- LLM agent with tool calling ----
@@ -98,22 +118,24 @@ def process_ticket(ticket_id, text):
             except Exception as e:
                 err = str(e)
                 if "503" in err or "UNAVAILABLE" in err or "429" in err:
-                    time.sleep(3 * (attempt + 1))   
+                    time.sleep(3 * (attempt + 1))   # thora ruk kar dobara try
                     continue
-                break   
+                break   # doosra error: agle model par jao
         if done:
             break
 
     if state["escalated"]:
         escalate_ticket(ticket_id, state["escalated"])
-        result.update(action="escalated", reason=state["escalated"])
+        result.update(action="escalated", reason=state["escalated"], status="escalated")
     elif not done or not reply:
-        
+        # LLM chala hi nahi: ticket gum nahi hona chahiye, human ko do
         reason = f"LLM unavailable, needs human: {err[:80]}"
         escalate_ticket(ticket_id, reason)
-        result.update(action="escalated", reason=reason)
+        result.update(action="escalated", reason=reason, status="escalated")
     else:
-        result.update(action="auto_reply", reply=strip_placeholders(reply))
+        # Tag pehle nikalein, phir placeholders saaf karein
+        reply, status = split_status_tag(reply)
+        result.update(action="auto_reply", reply=strip_placeholders(reply), status=status)
     return result
 
 
@@ -122,15 +144,16 @@ if __name__ == "__main__":
         "How do I get an invoice for my last order?",
         "I want to reset my password, I forgot it",
         "Where can I see the delivery options for my city?",
+        "I have an issue with login, can you help?",   # "issue" ab ghalat escalate nahi hona chahiye
         "This is unacceptable, I am furious about your service",
         "Someone hacked my account and made unauthorized payments",
     ]
     for i, t in enumerate(tests, 1):
         r = process_ticket(i, t)
         print(f"\n#{i} {t}")
-        print(f"   category={r['category']} conf={r['confidence']} action={r['action']}")
+        print(f"   category={r['category']} conf={r['confidence']} action={r['action']} status={r['status']}")
         if r["reason"]:
             print("   reason:", r["reason"])
         if r["reply"]:
             print("   reply:", r["reply"][:300])
-        time.sleep(4)   
+        time.sleep(4)   # free tier ki rate limit se bachne ke liye
