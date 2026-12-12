@@ -9,3 +9,7 @@ output.txt
 train_output.txt
 eval_output*.txt
 eval_results.csv
+node_modules/
+dist/
+token.json
+credentials.json
