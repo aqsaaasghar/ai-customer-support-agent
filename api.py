@@ -7,6 +7,14 @@ from db import insert_ticket, get_ticket, list_tickets, update_ticket
 from agent import process_ticket   
 
 app = FastAPI(title="AI Customer Support Agent")
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class TicketIn(BaseModel):
@@ -19,16 +27,15 @@ def create_ticket(body: TicketIn):
     if len(text) < 3 or len(text) > 2000:
         raise HTTPException(400, "Ticket 3 se 2000 characters ke beech hona chahiye")
 
-    ticket = insert_ticket(text)          
+    ticket = insert_ticket(text)
     tid = ticket["id"]
 
     try:
-        r = process_ticket(tid, text)     
-        if r["action"] == "escalated":
-            status, handled_by = "escalated", None
-        else:
-            status, handled_by = "resolved", "ai"
-        return update_ticket(tid, {       
+        r = process_ticket(tid, text)
+        # Status ab agent khud batata hai: resolved / awaiting_customer / escalated
+        status = r["status"] or "pending"
+        handled_by = None if r["action"] == "escalated" else "ai"
+        return update_ticket(tid, {
             "category": r["category"],
             "confidence": r["confidence"],
             "status": status,
@@ -37,10 +44,7 @@ def create_ticket(body: TicketIn):
             "handled_by": handled_by,
         })
     except Exception as e:
-        
         return update_ticket(tid, {"reason": f"Agent error: {str(e)[:150]}"})
-
-
 @app.get("/tickets")
 def get_tickets(status: Optional[str] = None, category: Optional[str] = None):
     return list_tickets(status, category)
@@ -57,8 +61,35 @@ class TicketUpdate(BaseModel):
     reply: Optional[str] = None
 
 
-STATUSES = {"pending", "resolved", "escalated"}
-
+STATUSES = {"pending", "resolved", "awaiting_customer", "escalated"}
+@app.get("/stats")
+def get_stats():
+    tickets = list_tickets(None, None)
+    by_category = {}
+    by_status = {"pending": 0, "resolved": 0, "awaiting_customer": 0, "escalated": 0}
+    ai_resolved = human_resolved = 0
+    confs = []
+    for t in tickets:
+        cat = t.get("category") or "unknown"
+        by_category[cat] = by_category.get(cat, 0) + 1
+        st = t.get("status") or "pending"
+        by_status[st] = by_status.get(st, 0) + 1
+        if st == "resolved" and t.get("handled_by") == "ai":
+            ai_resolved += 1
+        if st == "resolved" and t.get("handled_by") == "human":
+            human_resolved += 1
+        if t.get("confidence") is not None:
+            confs.append(float(t["confidence"]))
+    total = len(tickets)
+    return {
+        "total": total,
+        "by_category": by_category,
+        "by_status": by_status,
+        "ai_resolved": ai_resolved,
+        "human_resolved": human_resolved,
+        "resolution_rate": round(by_status["resolved"] / total * 100, 1) if total else 0,
+        "avg_confidence": round(sum(confs) / len(confs), 3) if confs else None,
+    }
 
 @app.patch("/tickets/{tid}")
 def patch_ticket(tid: int, body: TicketUpdate):
