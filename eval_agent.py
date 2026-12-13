@@ -10,7 +10,7 @@ agent.escalate_ticket = lambda ticket_id, reason: None
 # ---- Threshold command line se: python eval_agent.py 0.5 ----
 THRESHOLD = float(sys.argv[1]) if len(sys.argv) > 1 else agent.CONF_THRESHOLD
 agent.CONF_THRESHOLD = THRESHOLD
-DELAY = 8   # har ticket ke baad kitne second ruknna hai (free limit se bachne ke liye)
+DELAY = 30   # har ticket ke baad kitne second ruknna hai (free limit se bachne ke liye)
 
 TESTS = [
     # ---- Simple queries: auto_reply ----
