@@ -61,6 +61,8 @@ export default function App() {
   const [replyText, setReplyText] = useState('');
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
+  const [gmailConnected, setGmailConnected] = useState(false);
+  const [fetching, setFetching] = useState(false);
 
   const loadData = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true); else setRefreshing(true);
@@ -72,7 +74,18 @@ export default function App() {
     finally { setLoading(false); setRefreshing(false); }
   }, []);
   useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => { api('/gmail/status').then(s => setGmailConnected(!!s.connected)).catch(() => {}); }, []);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 3200); return () => clearTimeout(timer); }, [toast]);
+
+  const fetchEmails = async () => {
+    setFetching(true);
+    try {
+      const r = await api('/gmail/fetch', { method: 'POST' });
+      setToast(`${r.tickets_created.length} new email ticket(s) created`);
+      await loadData(true);
+    } catch (e) { setToast(`Gmail: ${e.message}`); }
+    finally { setFetching(false); }
+  };
 
   const filteredTickets = useMemo(() => tickets.filter(t => {
     const haystack = `${t.id} ${t.content || ''} ${t.category || ''} ${t.reply || ''}`.toLowerCase();
@@ -129,7 +142,7 @@ export default function App() {
     {mobileNav && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
 
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumb">Workspace <ChevronRight size={14}/> <strong>{page === 'dashboard' ? 'Overview' : page === 'tickets' ? 'All tickets' : page === 'escalations' ? 'Escalations' : page === 'customer' ? 'Customer portal' : 'Knowledge base'}</strong></div></div><div className="topbar-actions"><div className="api-status"><span className={`api-pulse ${error ? 'offline' : loading ? 'checking' : 'online'}`}/>{loading ? 'Connecting…' : error ? 'API offline' : 'Connected'}</div><button className="icon-button" title="Refresh data" onClick={() => loadData(true)} disabled={refreshing}>{refreshing ? <LoaderCircle className="spin" size={18}/> : <RefreshCw size={18}/>}</button><div className="top-avatar">AD</div></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumb">Workspace <ChevronRight size={14}/> <strong>{page === 'dashboard' ? 'Overview' : page === 'tickets' ? 'All tickets' : page === 'escalations' ? 'Escalations' : page === 'customer' ? 'Customer portal' : 'Knowledge base'}</strong></div></div><div className="topbar-actions">{gmailConnected ? <button className="button button-secondary" onClick={fetchEmails} disabled={fetching}>{fetching ? 'Fetching…' : 'Fetch emails'}</button> : <button className="button button-secondary" onClick={() => { window.location.href = API_URL + '/auth/login'; }}>Connect Gmail</button>}<div className="api-status"><span className={`api-pulse ${error ? 'offline' : loading ? 'checking' : 'online'}`}/>{loading ? 'Connecting…' : error ? 'API offline' : 'Connected'}</div><button className="icon-button" title="Refresh data" onClick={() => loadData(true)} disabled={refreshing}>{refreshing ? <LoaderCircle className="spin" size={18}/> : <RefreshCw size={18}/>}</button><div className="top-avatar">AD</div></div></header>
       <div className="page-content">
         {error && <div className="error-banner"><CircleAlert size={18}/><div><strong>Could not load data</strong><span>{error}</span></div><button className="icon-button" onClick={() => loadData()}><RefreshCw size={17}/></button></div>}
         {page === 'dashboard' && <>
