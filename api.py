@@ -1,3 +1,7 @@
+import os
+from fastapi.responses import RedirectResponse
+from gmail_service import make_flow, save_credentials, get_credentials, fetch_unread_emails, mark_read
+
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
@@ -90,6 +94,47 @@ def get_stats():
         "resolution_rate": round(by_status["resolved"] / total * 100, 1) if total else 0,
         "avg_confidence": round(sum(confs) / len(confs), 3) if confs else None,
     }
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+
+
+@app.get("/auth/login")
+def gmail_login():
+    flow = make_flow()
+    url, _ = flow.authorization_url(access_type="offline", prompt="consent",
+                                    include_granted_scopes="true")
+    return RedirectResponse(url)
+
+
+@app.get("/auth/callback")
+def gmail_callback(code: str):
+    flow = make_flow()
+    flow.fetch_token(code=code)
+    save_credentials(flow.credentials)
+    return RedirectResponse(FRONTEND_URL + "?gmail=connected")
+
+
+@app.get("/gmail/status")
+def gmail_status():
+    return {"connected": get_credentials() is not None}
+
+
+@app.post("/gmail/fetch")
+def gmail_fetch():
+    try:
+        service, emails = fetch_unread_emails()
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    created = []
+    for em in emails:
+        text = f"{em['subject']}\n{em['body']}".strip()[:1900]
+        try:
+            if len(text) >= 3:
+                ticket = create_ticket(TicketIn(content=text))   # wohi pipeline jo form se chalti hai
+                created.append(ticket.get("id") if isinstance(ticket, dict) else None)
+            mark_read(service, em["id"])
+        except Exception:
+            continue   # is email ko unread rehne do, agli baar dobara koshish hogi
+    return {"fetched": len(emails), "tickets_created": created}
 
 @app.patch("/tickets/{tid}")
 def patch_ticket(tid: int, body: TicketUpdate):
