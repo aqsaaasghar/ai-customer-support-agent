@@ -136,10 +136,23 @@ Run `python eval_agent.py`. Results for 40 test tickets:
 | Classifier accuracy on test tickets | TBD |
 | Wrong decisions and reasons | TBD |
 
-## Limitations and future work
+## Limitations
 
-- Risk keywords are English only; Roman Urdu legal/fraud words are not detected by rules.
-- Gmail integration (OAuth 2.0 + Gmail API) to receive tickets as emails.
-- Multi-company support: one connected inbox per company.
-- Gemini free tier rate limits slow down large evaluations.
+- **Gmail access:** the Google OAuth app runs in Testing mode, so only added test users can connect and the login expires after about a week. Public use needs Google's app verification.
+- **Single mailbox:** one Gmail account is connected at a time. Serving several companies would need per-company accounts and data separation (multi-tenant design).
+- **No staff login:** the dashboard and API are not password protected yet.
+- **Manual email fetching:** emails are fetched when the *Fetch emails* button is pressed, not automatically.
+- **Local deployment:** the system runs on a local machine and is not deployed to a server.
+- **LLM free tier:** the Gemini free tier allows only about 5 requests per minute and a small daily quota, which limits traffic.
+- **Fixed categories and knowledge base:** the classifier has 5 fixed categories and the knowledge base is general, so each company would need its own FAQs and retraining.
+
+## Future Work
+
+- Add staff login and roles.
+- Automatically check the inbox every few minutes.
+- Support several companies, each with their own mailbox and knowledge base.
+- Deploy the backend and dashboard to the cloud.
+- Support more languages, including better Urdu handling for risk words.
+- Add a page to browse and edit knowledge base articles.
+- Collect customer feedback on AI replies to improve the model.
 
