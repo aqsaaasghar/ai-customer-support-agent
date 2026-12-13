@@ -6,8 +6,11 @@ from supabase import create_client
 supabase = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
 
 
-def insert_ticket(content):
-    res = supabase.table("tickets").insert({"content": content}).execute()
+def insert_ticket(content, extra=None):
+    row = {"content": content}
+    if extra:
+        row.update(extra)
+    res = supabase.table("tickets").insert(row).execute()
     return res.data[0]
 
 

@@ -1,17 +1,18 @@
 import os
-from fastapi.responses import RedirectResponse
-from gmail_service import make_flow, save_credentials, get_credentials, fetch_unread_emails, mark_read
-
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from db import insert_ticket, get_ticket, list_tickets, update_ticket
-from agent import process_ticket   
+from agent import process_ticket
+from gmail_service import (make_flow, save_credentials, get_credentials,
+                           fetch_unread_emails, mark_read,
+                           send_reply, is_auto_sender, clean_address)
 
 app = FastAPI(title="AI Customer Support Agent")
-from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
@@ -20,23 +21,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+STATUSES = {"pending", "resolved", "awaiting_customer", "escalated"}
+
 
 class TicketIn(BaseModel):
     content: str
 
 
-@app.post("/tickets")
-def create_ticket(body: TicketIn):
-    text = body.content.strip()
-    if len(text) < 3 or len(text) > 2000:
-        raise HTTPException(400, "Ticket 3 se 2000 characters ke beech hona chahiye")
+class TicketUpdate(BaseModel):
+    status: Optional[str] = None
+    reply: Optional[str] = None
 
-    ticket = insert_ticket(text)
+
+# ---------- Ticket pipeline (form aur Gmail dono yahi use karte hain) ----------
+
+def run_ticket(text, extra=None):
+    ticket = insert_ticket(text, extra)
     tid = ticket["id"]
-
     try:
         r = process_ticket(tid, text)
-        # Status ab agent khud batata hai: resolved / awaiting_customer / escalated
+        # Status agent khud batata hai: resolved / awaiting_customer / escalated
         status = r["status"] or "pending"
         handled_by = None if r["action"] == "escalated" else "ai"
         return update_ticket(tid, {
@@ -49,6 +54,32 @@ def create_ticket(body: TicketIn):
         })
     except Exception as e:
         return update_ticket(tid, {"reason": f"Agent error: {str(e)[:150]}"})
+
+
+def send_ticket_email(ticket, reply_text, my_address=""):
+    """Customer ko usi email thread mein jawab bhejta hai. True = bhej diya."""
+    to = ticket.get("customer_email")
+    if not to or not reply_text:
+        return False                      # form wala ticket ya khali jawab
+    if is_auto_sender(to) or clean_address(to) == my_address:
+        return False                      # noreply / automatic / apni hi email
+    try:
+        send_reply(to, ticket.get("subject"), reply_text,
+                   ticket.get("gmail_thread_id"), ticket.get("gmail_message_id"))
+        return True
+    except Exception as e:
+        print("Email send failed:", e)
+        return False
+
+
+@app.post("/tickets")
+def create_ticket(body: TicketIn):
+    text = body.content.strip()
+    if len(text) < 3 or len(text) > 2000:
+        raise HTTPException(400, "Ticket 3 se 2000 characters ke beech hona chahiye")
+    return run_ticket(text)
+
+
 @app.get("/tickets")
 def get_tickets(status: Optional[str] = None, category: Optional[str] = None):
     return list_tickets(status, category)
@@ -60,12 +91,39 @@ def read_ticket(tid: int):
     if not t:
         raise HTTPException(404, "Ticket nahi mila")
     return t
-class TicketUpdate(BaseModel):
-    status: Optional[str] = None
-    reply: Optional[str] = None
 
 
-STATUSES = {"pending", "resolved", "awaiting_customer", "escalated"}
+@app.patch("/tickets/{tid}")
+def patch_ticket(tid: int, body: TicketUpdate):
+    """Admin ticket ka status badle ya apna reply likhe."""
+    t = get_ticket(tid)
+    if not t:
+        raise HTTPException(404, "Ticket nahi mila")
+    if body.status is not None and body.status not in STATUSES:
+        raise HTTPException(400, f"status in mein se ho: {sorted(STATUSES)}")
+
+    fields = {}
+    if body.status is not None:
+        fields["status"] = body.status
+        fields["handled_by"] = "human" if body.status == "resolved" else None
+    if body.reply is not None:
+        fields["reply"] = body.reply
+        if body.status is None:
+            fields["handled_by"] = "human"
+    if not fields:
+        return t
+
+    updated = update_ticket(tid, fields)
+
+    # "Send & resolve" dabaya (reply + resolved) -> customer ko email bhi bhejo
+    if body.reply and body.status == "resolved":
+        if send_ticket_email(t, body.reply):
+            updated = update_ticket(tid, {"reply_sent": True})
+    return updated
+
+
+# ---------- Stats ----------
+
 @app.get("/stats")
 def get_stats():
     tickets = list_tickets(None, None)
@@ -94,8 +152,9 @@ def get_stats():
         "resolution_rate": round(by_status["resolved"] / total * 100, 1) if total else 0,
         "avg_confidence": round(sum(confs) / len(confs), 3) if confs else None,
     }
-FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 
+
+# ---------- Gmail ----------
 
 @app.get("/auth/login")
 def gmail_login():
@@ -124,65 +183,32 @@ def gmail_fetch():
         service, emails = fetch_unread_emails()
     except RuntimeError as e:
         raise HTTPException(400, str(e))
-    created = []
+
+    try:   # apna Gmail address (apni hi email ko jawab dene se bachne ke liye)
+        me = service.users().getProfile(userId="me").execute().get("emailAddress", "").lower()
+    except Exception:
+        me = ""
+
+    created, sent = [], 0
     for em in emails:
         text = f"{em['subject']}\n{em['body']}".strip()[:1900]
         try:
             if len(text) >= 3:
-                ticket = create_ticket(TicketIn(content=text))   # wohi pipeline jo form se chalti hai
-                created.append(ticket.get("id") if isinstance(ticket, dict) else None)
+                ticket = run_ticket(text, {
+                    "customer_email": clean_address(em["from"]),
+                    "subject": (em["subject"] or "")[:200],
+                    "gmail_thread_id": em.get("thread_id"),
+                    "gmail_message_id": em.get("message_id"),
+                })
+                created.append(ticket.get("id"))
+                # Sirf AI ke jawab khud jayen. Escalated par insaan faisla karega.
+                if (ticket.get("handled_by") == "ai"
+                        and ticket.get("status") in ("resolved", "awaiting_customer")
+                        and ticket.get("reply")):
+                    if send_ticket_email(ticket, ticket["reply"], me):
+                        update_ticket(ticket["id"], {"reply_sent": True})
+                        sent += 1
             mark_read(service, em["id"])
         except Exception:
             continue   # is email ko unread rehne do, agli baar dobara koshish hogi
-    return {"fetched": len(emails), "tickets_created": created}
-
-@app.patch("/tickets/{tid}")
-def patch_ticket(tid: int, body: TicketUpdate):
-    """Admin ticket ka status badle ya apna reply likhe."""
-    t = get_ticket(tid)
-    if not t:
-        raise HTTPException(404, "Ticket nahi mila")
-    if body.status is not None and body.status not in STATUSES:
-        raise HTTPException(400, f"status in mein se ho: {sorted(STATUSES)}")
-
-    fields = {}
-    if body.status is not None:
-        fields["status"] = body.status
-        fields["handled_by"] = "human" if body.status == "resolved" else None
-    if body.reply is not None:
-        fields["reply"] = body.reply
-        if body.status is None:
-            fields["handled_by"] = "human"
-    if not fields:
-        return t
-    return update_ticket(tid, fields)
-
-
-@app.get("/stats")
-def stats():
-    rows = list_tickets(limit=1000)
-    by_category = {}
-    by_status = {"pending": 0, "resolved": 0, "escalated": 0}
-    ai_resolved = human_resolved = 0
-    confs = []
-    for t in rows:
-        cat = t["category"] or "unknown"
-        by_category[cat] = by_category.get(cat, 0) + 1
-        by_status[t["status"]] = by_status.get(t["status"], 0) + 1
-        if t["status"] == "resolved":
-            if t["handled_by"] == "ai":
-                ai_resolved += 1
-            elif t["handled_by"] == "human":
-                human_resolved += 1
-        if t["confidence"] is not None:
-            confs.append(t["confidence"])
-    total = len(rows)
-    return {
-        "total": total,
-        "by_category": by_category,
-        "by_status": by_status,
-        "ai_resolved": ai_resolved,
-        "human_resolved": human_resolved,
-        "resolution_rate": round(by_status["resolved"] / total * 100, 1) if total else 0,
-        "avg_confidence": round(sum(confs) / len(confs), 3) if confs else None,
-    }
+    return {"fetched": len(emails), "tickets_created": created, "replies_sent": sent}

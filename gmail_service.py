@@ -1,6 +1,8 @@
 import os
 import re
 import base64
+from email.message import EmailMessage
+from email.utils import parseaddr
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -78,11 +80,49 @@ def fetch_unread_emails(max_results=10):
         msg = service.users().messages().get(userId="me", id=m["id"], format="full").execute()
         headers = {h["name"].lower(): h["value"] for h in msg["payload"].get("headers", [])}
         body = _clean_body(_get_body(msg["payload"])) or msg.get("snippet", "")
-        emails.append({"id": m["id"], "from": headers.get("from", ""),
-                       "subject": headers.get("subject", ""), "body": body})
+        emails.append({"id": m["id"],
+                       "thread_id": msg.get("threadId"),
+                       "message_id": headers.get("message-id", ""),
+                       "from": headers.get("from", ""),
+                       "subject": headers.get("subject", ""),
+                       "body": body})
     return service, emails
 
 
 def mark_read(service, msg_id):
     service.users().messages().modify(
         userId="me", id=msg_id, body={"removeLabelIds": ["UNREAD"]}).execute()
+AUTO_SENDER_HINTS = (
+    "noreply", "no-reply", "donotreply", "do-not-reply",
+    "mailer-daemon", "notifications@", "newsletter",
+    "@accounts.google.com", "@google.com",
+)
+
+
+def clean_address(sender):
+    """'Ali <ali@gmail.com>' -> 'ali@gmail.com'"""
+    return parseaddr(sender or "")[1].lower()
+
+
+def is_auto_sender(sender):
+    """True agar email kisi automatic/noreply sender ki hai (jawab nahi bhejna)."""
+    addr = clean_address(sender)
+    return (not addr) or any(h in addr for h in AUTO_SENDER_HINTS)
+
+
+def send_reply(to_email, subject, body, thread_id=None, in_reply_to=None):
+    """Jawab usi email thread mein bhejta hai."""
+    service = get_service()
+    msg = EmailMessage()
+    msg["To"] = to_email
+    subj = subject or "Your support request"
+    msg["Subject"] = subj if subj.lower().startswith("re:") else f"Re: {subj}"
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = in_reply_to
+    msg.set_content(body)
+    raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+    payload = {"raw": raw}
+    if thread_id:
+        payload["threadId"] = thread_id
+    return service.users().messages().send(userId="me", body=payload).execute()

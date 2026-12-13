@@ -81,7 +81,7 @@ export default function App() {
     setFetching(true);
     try {
       const r = await api('/gmail/fetch', { method: 'POST' });
-      setToast(`${r.tickets_created.length} new email ticket(s) created`);
+      setToast(`${r.tickets_created.length} ticket(s) created, ${r.replies_sent} reply(ies) emailed`);
       await loadData(true);
     } catch (e) { setToast(`Gmail: ${e.message}`); }
     finally { setFetching(false); }
