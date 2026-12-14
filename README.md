@@ -126,15 +126,19 @@ A `tickets` table in Supabase with columns:
 - Real-style test (held-out English and Roman Urdu tickets): **91.5%** (43 of 47).
   This test set is small, so real-world accuracy may be lower.
 
-### Agent evaluation
+### Agent Evaluation
 
-Run `python eval_agent.py`. Results for 40 test tickets:
+Evaluated on a set of 40 test tickets (English, Roman Urdu, mixed language, and junk inputs) with a confidence threshold of 0.60, using `gemini-3.1-flash-lite`.
 
 | Metric | Result |
 |---|---|
-| Agent decision accuracy (reply vs escalate) | TBD |
-| Classifier accuracy on test tickets | TBD |
-| Wrong decisions and reasons | TBD |
+| Agent decision accuracy (reply vs escalate) | 92.5% (37/40) |
+| Classifier accuracy on these tickets | 100% (40/40) |
+| Correct auto-replies | 21/24 |
+| Correct escalations | 16/16 |
+| Replies with leftover placeholders | 0/21 |
+
+All 3 wrong decisions were on the safe side: the agent escalated to a human instead of sending a possibly wrong reply. One was due to missing delivery-time information in the knowledge base, and two were order-tracking questions whose classifier confidence (0.49 and 0.58) fell just below the 0.60 threshold. Adding delivery and tracking articles and more tracking examples to the training data would fix these.
 
 ## Limitations
 

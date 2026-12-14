@@ -10,9 +10,9 @@ from tools import classify_ticket, search_knowledge_base, escalate_ticket
 
 # ---------- Settings ----------
 
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.1-flash-lite"
 
-FALLBACK_MODELS = ["gemini-3.7-flash", "gemini-3.6-flash"]
+FALLBACK_MODELS = ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
 MODELS = [MODEL] + [m for m in FALLBACK_MODELS if m != MODEL]
 
 CONF_THRESHOLD = 0.60
