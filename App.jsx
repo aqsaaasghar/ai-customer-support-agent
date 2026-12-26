@@ -6,6 +6,7 @@ import {
   MessageSquareText, MoreHorizontal, Plus, RefreshCw, Search, Send, Settings,
   ShieldCheck, Sparkles, Ticket, Users, X, Zap
 } from 'lucide-react';
+import Login from './components/Login.jsx';
 
 // Frontend-only demo data. Replace this mock layer with API calls when the backend owner is ready.
 const STORAGE_KEY = 'resolveai-demo-tickets-v1';
@@ -65,7 +66,7 @@ function StatCard({ title, value, note, icon: Icon, color, trend }) {
   return <div className="stat-card"><div className="stat-top"><span>{title}</span><span className={`stat-icon ${color}`}><Icon size={19}/></span></div><div className="stat-value">{value ?? '—'}</div><div className="stat-foot"><span className="stat-note">{note}</span>{trend && <span className="trend"><ArrowUpRight size={14}/>{trend}</span>}</div></div>;
 }
 
-export default function App() {
+function DashboardApp({ admin, onLogout })  {
   const [page, setPage] = useState('dashboard');
   const [mobileNav, setMobileNav] = useState(false);
   const [stats, setStats] = useState(null);
@@ -147,7 +148,23 @@ export default function App() {
       <nav className="nav-list">{navItems.map(item => <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''}`} onClick={() => go(item.id)}><item.icon size={18}/><span>{item.label}</span>{item.count !== undefined && <span className={`nav-count ${item.id === 'escalations' && item.count ? 'count-alert' : ''}`}>{item.count}</span>}</button>)}</nav>
       <div className="nav-label nav-label-spaced">TOOLS</div>
       <nav className="nav-list"><button className={`nav-item ${page === 'customer' ? 'active' : ''}`} onClick={() => go('customer')}><MessageSquareText size={18}/><span>Customer portal</span></button><button className={`nav-item ${page === 'knowledge' ? 'active' : ''}`} onClick={() => go('knowledge')}><FileText size={18}/><span>Knowledge base</span><span className="soon-tag">API</span></button></nav>
-      <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><LifeBuoy size={18}/></span><strong>Need a hand?</strong><p>Keep your support workflow running smoothly.</p><button onClick={() => setToast('Connect your support documentation in the project README.')}>View setup guide <ChevronRight size={14}/></button></div><div className="profile"><div className="profile-avatar">AD</div><div className="profile-text"><strong>Admin</strong><small>Support administrator</small></div><button className="icon-button profile-menu" title="Profile menu" onClick={() => setToast('Demo workspace · Admin')}><MoreHorizontal size={19}/></button></div></div>
+      <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><LifeBuoy size={18}/></span><strong>Need a hand?</strong><p>Keep your support workflow running smoothly.</p><button onClick={() => setToast('Connect your support documentation in the project README.')}>View setup guide <ChevronRight size={14}/></button></div><div className="profile"><div className="profile-avatar">
+    {(admin.email || 'AD').slice(0, 2).toUpperCase()}
+  </div>
+
+  <div className="profile-text">
+    <strong>{admin.name || 'Administrator'}</strong>
+    <small>{admin.email}</small>
+  </div>
+
+  <button
+    className="icon-button"
+    title="Sign out"
+    onClick={onLogout}
+  >
+    <LogOut size={18}/>
+  </button>
+</div> </div>
     </aside>
     {mobileNav && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
 
@@ -184,4 +201,40 @@ function TicketTable({ tickets, onOpen, loading, compact = false }) {
   if (loading && !tickets.length) return <div className="table-loading"><LoaderCircle className="spin" size={20}/> Loading tickets…</div>;
   if (!tickets.length) return <EmptyState icon={Inbox} title="No tickets to show" text="New customer tickets will appear here once submitted."/>;
   return <div className="table-wrap"><table className="ticket-table"><thead><tr><th>Ticket</th><th>Category</th><th>Status</th>{!compact && <th>Confidence</th>}<th>Created</th><th></th></tr></thead><tbody>{tickets.map(t=><tr key={t.id} onClick={()=>onOpen(t)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter')onOpen(t);}}><td><div className="ticket-cell"><span className={`ticket-avatar avatar-${String(t.category||'').length%5}`}>{t.category==='complaint'?<CircleAlert size={16}/>:t.category==='billing'?<FileText size={16}/>:t.category==='technical'?<Zap size={16}/>:<MessageSquareText size={16}/>}</span><span className="ticket-cell-copy"><strong>#{t.id} <span className="ticket-subject">{(t.content || 'Untitled ticket').replace(/\s+/g,' ').slice(0, compact ? 45 : 58)}{(t.content||'').length>(compact?45:58)?'…':''}</span></strong><small>{t.handled_by==='ai'?'AI assistant':t.handled_by==='human'?'Human agent':'Awaiting assignment'}</small></span></div></td><td><span className="category-pill">{categoryLabel(t.category)}</span></td><td><StatusBadge status={t.status}/></td>{!compact && <td><span className={`confidence ${Number(t.confidence)<0.6?'confidence-low':''}`}>{t.confidence == null ? '—' : `${Math.round(Number(t.confidence)*100)}%`}</span></td>}<td><span className="date-cell">{shortDate(t.created_at || t.createdAt)}</span></td><td><button className="row-open" title="Open ticket" onClick={e=>{e.stopPropagation();onOpen(t);}}><ChevronRight size={17}/></button></td></tr>)}</tbody></table></div>;
+}
+export default function App() {
+  const [admin, setAdmin] = React.useState(() => {
+    try {
+      return JSON.parse(
+        sessionStorage.getItem('resolveai-admin')
+      );
+    } catch {
+      return null;
+    }
+  });
+
+  const handleLogin = (data) => {
+    sessionStorage.setItem(
+      'resolveai-admin',
+      JSON.stringify(data)
+    );
+
+    setAdmin(data);
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem('resolveai-admin');
+    setAdmin(null);
+  };
+
+  if (!admin?.access_token) {
+    return <Login onLogin={handleLogin} />;
+  }
+
+  return (
+    <DashboardApp
+      admin={admin.admin || {}}
+      onLogout={handleLogout}
+    />
+  );
 }
