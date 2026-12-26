@@ -18,14 +18,15 @@ from gmail_service import (make_flow, save_credentials, get_credentials,
 
 app = FastAPI(title="AI Customer Support Agent")
 
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", FRONTEND_URL],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 STATUSES = {"pending", "resolved", "awaiting_customer", "escalated"}
 
 # ---------- Admin login (token) ----------

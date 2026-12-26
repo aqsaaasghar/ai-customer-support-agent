@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import base64
 from email.message import EmailMessage
 from email.utils import parseaddr
@@ -17,6 +18,7 @@ from googleapiclient.discovery import build
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 TOKEN_FILE = "token.json"
+USE_DB = os.environ.get("TOKEN_STORAGE", "file") == "db"   # server par "db", local par file
 
 
 def make_flow():
@@ -32,18 +34,41 @@ def make_flow():
     return flow
 
 
+def _db():
+    from db import supabase
+    return supabase
+
+
 def save_credentials(creds):
-    with open(TOKEN_FILE, "w") as f:
-        f.write(creds.to_json())
+    data = creds.to_json()
+    if USE_DB:
+        _db().table("gmail_tokens").upsert({"id": 1, "data": data}).execute()
+    else:
+        with open(TOKEN_FILE, "w") as f:
+            f.write(data)
+
+
+def _load_token_info():
+    if USE_DB:
+        res = _db().table("gmail_tokens").select("data").eq("id", 1).execute()
+        return json.loads(res.data[0]["data"]) if res.data else None
+    if not os.path.exists(TOKEN_FILE):
+        return None
+    with open(TOKEN_FILE) as f:
+        return json.load(f)
 
 
 def get_credentials():
-    if not os.path.exists(TOKEN_FILE):
+    info = _load_token_info()
+    if not info:
         return None
-    creds = Credentials.from_authorized_user_file(TOKEN_FILE, SCOPES)
+    creds = Credentials.from_authorized_user_info(info, SCOPES)
     if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-        save_credentials(creds)
+        try:
+            creds.refresh(Request())
+            save_credentials(creds)
+        except Exception:
+            return None   # login expire ho gaya -> dashboard par dobara Connect Gmail dikhe ga
     return creds if creds.valid else None
 
 
@@ -92,6 +117,10 @@ def fetch_unread_emails(max_results=10):
 def mark_read(service, msg_id):
     service.users().messages().modify(
         userId="me", id=msg_id, body={"removeLabelIds": ["UNREAD"]}).execute()
+
+
+# ---------- Customer ko jawab bhejna ----------
+
 AUTO_SENDER_HINTS = (
     "noreply", "no-reply", "donotreply", "do-not-reply",
     "mailer-daemon", "notifications@", "newsletter",
